@@ -370,10 +370,13 @@ if __name__ == '__main__':
         print("   GET  /health - Health check")
         print("   POST /analyze-sentiment - Main sentiment analysis")
         print("   GET  /test - Test with sample data")
-        print("🚀 Starting server on http://localhost:5000")
+        
+        # Get port from environment variable (Railway compatibility)
+        port = int(os.environ.get('PORT', 5000))
+        print(f"🚀 Starting server on port {port}")
         
         # Start Flask server
-        app.run(host='0.0.0.0', port=5000, debug=True)
+        app.run(host='0.0.0.0', port=port, debug=False)
         
     except Exception as e:
         print(f"❌ Error starting server: {e}")
