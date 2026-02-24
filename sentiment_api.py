@@ -15,6 +15,8 @@ app = Flask(__name__)
 vectorizer = None
 model = None
 vader_analyzer = SentimentIntensityAnalyzer()
+model_training_in_progress = False
+model_training_error = None
 
 def load_train_data():
     """Load training data from available CSV files"""
@@ -114,41 +116,52 @@ def apply_neutral_overrides(sentiment_label: str, class_probabilities_3, confide
 
 def train_sentiment_model():
     """Train the sentiment analysis model"""
-    global vectorizer, model
+    global vectorizer, model, model_training_in_progress, model_training_error
     
-    print("Training improved sentiment model...")
-    df = load_train_data()
+    model_training_in_progress = True
+    model_training_error = None
     
-    # Combine text fields
-    df['combined'] = (df['summary'].astype(str) + ' ' + df['pros'].astype(str) + ' ' + df['cons'].astype(str)).str.strip()
-    
-    # Apply advanced preprocessing
-    df['processed'] = df['combined'].apply(lambda x: preprocess_for_sentiment(clean_text(x)))
-    
-    y = df['overall-ratings'].astype(int)
+    try:
+        print("Training improved sentiment model...")
+        df = load_train_data()
+        
+        # Combine text fields
+        df['combined'] = (df['summary'].astype(str) + ' ' + df['pros'].astype(str) + ' ' + df['cons'].astype(str)).str.strip()
+        
+        # Apply advanced preprocessing
+        df['processed'] = df['combined'].apply(lambda x: preprocess_for_sentiment(clean_text(x)))
+        
+        y = df['overall-ratings'].astype(int)
 
-    # Use improved TF-IDF with phrase awareness
-    vectorizer = TfidfVectorizer(
-        max_features=8000,
-        stop_words=get_stop_words(),
-        ngram_range=(1, 3),  # Include trigrams for better phrase capture
-        min_df=2,  # Ignore terms that appear in less than 2 documents
-        max_df=0.95,  # Ignore terms that appear in more than 95% of documents
-        sublinear_tf=True  # Apply sublinear TF scaling
-    )
-    
-    X = vectorizer.fit_transform(df['processed'])
+        # Use improved TF-IDF with phrase awareness
+        vectorizer = TfidfVectorizer(
+            max_features=8000,
+            stop_words=get_stop_words(),
+            ngram_range=(1, 3),  # Include trigrams for better phrase capture
+            min_df=2,  # Ignore terms that appear in less than 2 documents
+            max_df=0.95,  # Ignore terms that appear in more than 95% of documents
+            sublinear_tf=True  # Apply sublinear TF scaling
+        )
+        
+        X = vectorizer.fit_transform(df['processed'])
 
-    # Use LogisticRegression with L2 regularization
-    model = LogisticRegression(
-        max_iter=3000, 
-        C=1.0,  # Regularization strength
-        class_weight='balanced',  # Handle class imbalance
-        random_state=42
-    )
-    model.fit(X, y)
-    print("Enhanced sentiment model trained successfully!")
-    print(f"Training completed with {len(df)} samples and {X.shape[1]} features")
+        # Use LogisticRegression with L2 regularization
+        model = LogisticRegression(
+            max_iter=3000, 
+            C=1.0,  # Regularization strength
+            class_weight='balanced',  # Handle class imbalance
+            random_state=42
+        )
+        model.fit(X, y)
+        
+        model_training_in_progress = False
+        print("Enhanced sentiment model trained successfully!")
+        print(f"Training completed with {len(df)} samples and {X.shape[1]} features")
+    except Exception as e:
+        model_training_in_progress = False
+        model_training_error = str(e)
+        print(f"Error training model: {e}")
+        raise
 
 def analyze_sentiment(text):
     """
@@ -307,10 +320,28 @@ def index():
 @app.route('/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""
+    global model_training_in_progress, model_training_error
+    
+    if model_training_in_progress:
+        return jsonify({
+            "status": "starting",
+            "message": "Model training in progress...",
+            "model_loaded": False
+        }), 200
+    
+    if model_training_error:
+        return jsonify({
+            "status": "error",
+            "message": f"Model training failed: {model_training_error}",
+            "model_loaded": False
+        }), 500
+    
+    model_loaded = (vectorizer is not None and model is not None)
+    
     return jsonify({
-        "status": "healthy",
-        "model_loaded": (vectorizer is not None and model is not None)
-    })
+        "status": "healthy" if model_loaded else "unhealthy",
+        "model_loaded": model_loaded
+    }), 200 if model_loaded else 503
 
 @app.route('/analyze-sentiment', methods=['POST'])
 def analyze_sentiment_endpoint():
@@ -319,7 +350,21 @@ def analyze_sentiment_endpoint():
     Expected JSON payload: {"text": "your text here"}
     Returns: JSON with sentiment analysis results
     """
+    global model_training_in_progress, model_training_error
+    
     try:
+        # Check if model is still training
+        if model_training_in_progress:
+            return jsonify({
+                "error": "Model training in progress. Please wait a moment and try again."
+            }), 503
+        
+        # Check if model training failed
+        if model_training_error:
+            return jsonify({
+                "error": f"Model training failed: {model_training_error}"
+            }), 500
+        
         # Check if model is loaded
         if vectorizer is None or model is None:
             return jsonify({
@@ -374,19 +419,25 @@ def test_endpoint():
             "error": str(e)
         }), 500
 
+# Train model when module is loaded (works with both Gunicorn and direct run)
+try:
+    print("🔄 Initializing sentiment model...")
+    train_sentiment_model()
+    print("✅ Sentiment API Server Ready!")
+    print("📊 Endpoints available:")
+    print("   GET  / - API info")
+    print("   GET  /health - Health check")
+    print("   POST /analyze-sentiment - Main sentiment analysis")
+    print("   GET  /test - Test with sample data")
+except Exception as e:
+    print(f"❌ Error training model: {e}")
+    raise
+
 if __name__ == '__main__':
     try:
-        # Train model on startup
-        train_sentiment_model()
-        print("✅ Sentiment API Server Ready!")
-        print("📊 Endpoints available:")
-        print("   GET  /health - Health check")
-        print("   POST /analyze-sentiment - Main sentiment analysis")
-        print("   GET  /test - Test with sample data")
-        
         # Get port from environment variable (Railway compatibility)
         port = int(os.environ.get('PORT', 5000))
-        print(f"🚀 Starting server on port {port}")
+        print(f"🚀 Starting development server on port {port}")
         
         # Start Flask server
         app.run(host='0.0.0.0', port=port, debug=False)
