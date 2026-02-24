@@ -82,7 +82,7 @@ def get_stop_words():
     # Keep negation words as they're important for sentiment
     for word in ("no", "not", "nor", "never", "neither", "none"):
         stop_words.discard(word)
-    return stop_words
+    return list(stop_words)
 
 def map_rating_to_sentiment(rating: int) -> str:
     """Map 1-5 rating to 3-class sentiment"""
