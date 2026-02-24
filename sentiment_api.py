@@ -291,6 +291,19 @@ def analyze_sentiment(text):
     
     return result
 
+@app.route('/', methods=['GET'])
+def index():
+    """Root endpoint - API info"""
+    return jsonify({
+        "app": "Sentiment-Nexora API",
+        "status": "running",
+        "endpoints": {
+            "GET  /health": "Health check",
+            "GET  /test": "Test with sample data",
+            "POST /analyze-sentiment": "Analyze sentiment"
+        }
+    })
+
 @app.route('/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""
