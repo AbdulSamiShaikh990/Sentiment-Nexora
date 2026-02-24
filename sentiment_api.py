@@ -122,7 +122,7 @@ def train_sentiment_model():
     model_training_error = None
     
     try:
-        print("Training improved sentiment model...")
+        print("Training improved sentiment model...", flush=True)
         df = load_train_data()
         
         # Combine text fields
@@ -155,12 +155,12 @@ def train_sentiment_model():
         model.fit(X, y)
         
         model_training_in_progress = False
-        print("Enhanced sentiment model trained successfully!")
-        print(f"Training completed with {len(df)} samples and {X.shape[1]} features")
+        print("Enhanced sentiment model trained successfully!", flush=True)
+        print(f"Training completed with {len(df)} samples and {X.shape[1]} features", flush=True)
     except Exception as e:
         model_training_in_progress = False
         model_training_error = str(e)
-        print(f"Error training model: {e}")
+        print(f"Error training model: {e}", flush=True)
         raise
 
 def analyze_sentiment(text):
@@ -420,18 +420,21 @@ def test_endpoint():
         }), 500
 
 # Train model when module is loaded (works with both Gunicorn and direct run)
+import sys
 try:
-    print("🔄 Initializing sentiment model...")
+    print("🔄 Initializing sentiment model...", flush=True)
     train_sentiment_model()
-    print("✅ Sentiment API Server Ready!")
-    print("📊 Endpoints available:")
-    print("   GET  / - API info")
-    print("   GET  /health - Health check")
-    print("   POST /analyze-sentiment - Main sentiment analysis")
-    print("   GET  /test - Test with sample data")
+    print("✅ Sentiment API Server Ready!", flush=True)
+    print("📊 Endpoints available:", flush=True)
+    print("   GET  / - API info", flush=True)
+    print("   GET  /health - Health check", flush=True)
+    print("   POST /analyze-sentiment - Main sentiment analysis", flush=True)
+    print("   GET  /test - Test with sample data", flush=True)
 except Exception as e:
-    print(f"❌ Error training model: {e}")
-    raise
+    print(f"❌ Error training model: {e}", flush=True)
+    import traceback
+    traceback.print_exc()
+    sys.exit(1)
 
 if __name__ == '__main__':
     try:
