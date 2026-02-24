@@ -1,1 +1,1 @@
-web: gunicorn --bind 0.0.0.0:$PORT --timeout 120 --workers 1 --preload sentiment_api:app
+web: gunicorn --bind 0.0.0.0:$PORT --timeout 300 --workers 1 --access-logfile - --error-logfile - sentiment_api:app

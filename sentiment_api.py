@@ -1,8 +1,11 @@
 import os
 import re
+import sys
+import logging
 import pandas as pd
 import numpy as np
 from flask import Flask, request, jsonify
+from flask_cors import CORS
 from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
@@ -10,6 +13,15 @@ from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 from textblob import TextBlob
 
 app = Flask(__name__)
+CORS(app)  # Enable CORS for all routes
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    stream=sys.stdout
+)
+logger = logging.getLogger(__name__)
 
 # Global variables to store trained model and vectorizer
 vectorizer = None
@@ -304,12 +316,24 @@ def analyze_sentiment(text):
     
     return result
 
+@app.before_request
+def log_request_info():
+    """Log every incoming request"""
+    logger.info(f"📨 {request.method} {request.path} from {request.remote_addr}")
+
+@app.after_request
+def log_response_info(response):
+    """Log every outgoing response"""
+    logger.info(f"📤 {request.method} {request.path} -> {response.status_code}")
+    return response
+
 @app.route('/', methods=['GET'])
 def index():
     """Root endpoint - API info"""
     return jsonify({
         "app": "Sentiment-Nexora API",
         "status": "running",
+        "model_loaded": (vectorizer is not None and model is not None),
         "endpoints": {
             "GET  /health": "Health check",
             "GET  /test": "Test with sample data",
@@ -420,7 +444,6 @@ def test_endpoint():
         }), 500
 
 # Train model when module is loaded (works with both Gunicorn and direct run)
-import sys
 try:
     print("🔄 Initializing sentiment model...", flush=True)
     train_sentiment_model()
